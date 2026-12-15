@@ -83,7 +83,8 @@
       const pg = el('div', 'page', (c.pageTitle ? c.pageTitle + ' · ' : '') + shortUrl(c.url));
       pg.title = c.url;
       li.append(pg);
-      const last = (c.replies || [])[c.replies.length - 1];
+      const replies = Array.isArray(c.replies) ? c.replies : [];
+      const last = replies[replies.length - 1];
       if (last) {
         const lr = el('div', 'last');
         lr.append(el('b', '', last.author + ': '), last.text);
@@ -127,9 +128,10 @@
       serverEl.textContent = '';
       return;
     }
-    serverEl.textContent = s.ok ? 'Synced · ' + s.base.replace('http://', '') : 'Offline · will sync';
-    serverEl.title = s.ok ? 'Local server is reachable' : s.error;
-    serverEl.classList.toggle('off', !s.ok);
+    const host = s.base.replace('http://', '');
+    serverEl.textContent = !s.ok ? (/storage/.test(s.error) ? 'Storage full' : 'Offline · will sync') : s.error ? 'Synced · some rejected' : 'Synced · ' + host;
+    serverEl.title = s.error || 'Local server is reachable';
+    serverEl.classList.toggle('off', !s.ok || !!s.error);
   }
 
   $('#status-filter').addEventListener('click', (ev) => {

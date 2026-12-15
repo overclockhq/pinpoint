@@ -21,22 +21,28 @@
   }
 
   // Push every pending comment, then pull the server's list (without
-  // screenshots). Throws when the server is unreachable; nothing is lost
-  // because the caller keeps its pending list until applySync succeeds.
+  // screenshots). A comment the server rejects is reported in `failed` and
+  // stays pending; it never blocks the others or the pull. Throws only when
+  // the server cannot be reached at all.
   async function pushPull(snapshot, fetchImpl, base) {
     const pushed = [];
+    const failed = [];
     for (const id of snapshot.pending || []) {
       const c = snapshot.comments[id];
       if (!c) continue;
-      const server = await request(fetchImpl, base + '/comments', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(c),
-      });
-      pushed.push({ id, sent: c, server });
+      try {
+        const server = await request(fetchImpl, base + '/comments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(c),
+        });
+        pushed.push({ id, sent: c, server });
+      } catch (e) {
+        failed.push({ id, error: e.message });
+      }
     }
     const remote = await request(fetchImpl, base + '/comments?lite=1', { method: 'GET' });
-    return { pushed, remote };
+    return { pushed, remote, failed };
   }
 
   // Merge a pushPull result into the current state. A pushed id leaves the

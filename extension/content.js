@@ -97,6 +97,8 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-
 .icon:hover { background: var(--field); color: var(--fg); }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .foot { margin-top: 8px; display: flex; gap: 8px; justify-content: space-between; color: var(--muted); font-size: 11px; }
+.link { border: 0; padding: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.link:hover { color: var(--fg); }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; user-select: all; }
 .err { color: #b91c1c; font-size: 11.5px; margin-top: 6px; }
 @media (prefers-color-scheme: dark) { .err { color: #f87171; } }
@@ -287,6 +289,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
       const el = resolved.get(c.id);
       let x;
       let y;
+      let style_right = 16;
       let show = true;
       if (el && el.isConnected) {
         const r = el.getBoundingClientRect();
@@ -296,14 +299,17 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
         y = Math.min(Math.max(r.top - 8, 2), vh - 24);
         show = r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
       } else {
+        const perCol = Math.max(1, Math.floor((vh - 24) / 30));
+        const col = Math.floor(detachedRow / perCol);
         x = null;
-        y = vh - 36 - detachedRow * 30;
+        y = vh - 36 - (detachedRow % perCol) * 30;
+        style_right = 16 + col * 250;
         detachedRow++;
       }
       const style = host.style;
       if (x === null) {
         style.setProperty('left', 'auto', 'important');
-        style.setProperty('right', '16px', 'important');
+        style.setProperty('right', style_right + 'px', 'important');
       } else {
         style.setProperty('right', 'auto', 'important');
         style.setProperty('left', Math.round(x) + 'px', 'important');
@@ -545,7 +551,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
     const foot = el('div', 'foot');
     const sync = server && server.ok === false ? 'Saved here · server offline, will sync' : server && server.ok ? 'Synced' : '';
-    foot.append(el('span', 'mono', c.id), el('span', '', sync));
+    const allLink = el('button', 'link', 'All comments');
+    allLink.type = 'button';
+    allLink.addEventListener('click', () => send({ type: 'open-panel' }).catch(showErr));
+    foot.append(el('span', 'mono', c.id), el('span', '', sync), allLink);
     parts.push(ta, err, actions, foot);
     pop.append(...parts);
     pop.hidden = false;
@@ -601,6 +610,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
   function setPicking(on) {
     picking = on;
+    pressTarget = null;
     glass.hidden = !on;
     hint.hidden = !on;
     if (!on) showHover(null);
@@ -608,14 +618,24 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   }
 
   glass.addEventListener('mousemove', (ev) => showHover(targetAt(ev.clientX, ev.clientY)));
-  glass.addEventListener('mousedown', (ev) => {
+  let pressTarget = null;
+  const PRESS_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'contextmenu', 'dblclick'];
+  // While picking, presses must not reach the page (an open menu would close
+  // on pointerdown and the comment would land on whatever was underneath).
+  function swallowPress(ev) {
+    if (!picking || !ev.composedPath().includes(glass)) return;
     ev.preventDefault();
-    ev.stopPropagation();
-  });
+    ev.stopImmediatePropagation();
+    if (ev.type === 'pointerdown' || ev.type === 'mousedown' || ev.type === 'touchstart') {
+      const pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
+      if (!pressTarget) pressTarget = targetAt(pt.clientX, pt.clientY);
+    }
+  }
   glass.addEventListener('click', async (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
-    const target = targetAt(ev.clientX, ev.clientY);
+    const target = pressTarget || hoverEl || targetAt(ev.clientX, ev.clientY);
+    pressTarget = null;
     if (!target) return;
     setPicking(false);
     closePop();
@@ -714,6 +734,16 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   function poll() {
     if (!alive()) return teardown();
     checkUrl();
+    // A page that never stops mutating starves the debounced observer; retry here.
+    if (page.some((c) => !resolved.get(c.id))) {
+      const before = page.map((c) => !!resolved.get(c.id)).join();
+      reattach();
+      if (page.map((c) => !!resolved.get(c.id)).join() !== before) {
+        writeJson();
+        renderPins();
+        if (openId) renderThread(page.find((x) => x.id === openId));
+      }
+    }
     if (document.visibilityState === 'visible') send({ type: 'sync' }).catch(() => {});
   }
 
@@ -737,7 +767,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
       const a = args || {};
       if (!page.find((c) => c.id === a.id)) throw new Error('no comment ' + a.id + ' on this page');
       if (op === 'reply') {
-        const r = await send({ type: 'reply', id: a.id, text: String(a.text), author: a.author || 'agent', pageUrl: location.href });
+        // Page scripts are untrusted: they may name themselves, but never as the user.
+        let author = String(a.author || 'agent').trim().slice(0, 40) || 'agent';
+        if (author.toLowerCase() === 'you') author = 'agent';
+        const r = await send({ type: 'reply', id: a.id, text: String(a.text), author, via: 'page', pageUrl: location.href });
         putLocal(r.comment);
         return answer(rid, true, M.lite(r.comment));
       }
@@ -796,6 +829,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     timers.forEach(clearInterval);
     observer.disconnect();
     window.removeEventListener('keydown', onKey, true);
+    for (const t of PRESS_EVENTS) window.removeEventListener(t, swallowPress, true);
     document.removeEventListener('click', onDocClick, true);
     window.removeEventListener('scroll', schedulePosition, true);
     window.removeEventListener('resize', schedulePosition);
@@ -809,12 +843,15 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
       /* context already gone */
     }
     root.remove();
+    const tag = document.getElementById('pinpoint-comments');
+    if (tag) tag.remove();
   }
 
   window.__pinpointContent = { alive, teardown };
 
   ensureRoot();
   window.addEventListener('keydown', onKey, true);
+  for (const t of PRESS_EVENTS) window.addEventListener(t, swallowPress, { capture: true, passive: false });
   document.addEventListener('click', onDocClick, true);
   window.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
   window.addEventListener('resize', schedulePosition, { passive: true });

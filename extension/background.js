@@ -31,7 +31,12 @@ async function load() {
 }
 
 async function save(state) {
-  await chrome.storage.local.set({ comments: state.comments, pending: state.pending });
+  try {
+    await chrome.storage.local.set({ comments: state.comments, pending: state.pending });
+  } catch (e) {
+    const full = /quota/i.test(e.message);
+    throw new Error(full ? 'pinpoint storage is full; mark old comments done and clear them, or free space' : e.message);
+  }
 }
 
 function mutate(id, fn) {
@@ -71,9 +76,11 @@ function requestSync() {
         const r = S.applySync(await load(), result);
         if (r.changed) await save(r.state);
       });
-      await setServerState({ ok: true, base, error: '' });
+      const failed = result.failed.length ? result.failed.length + ' comment(s) rejected by the server: ' + result.failed[0].error : '';
+      await setServerState({ ok: true, base, error: failed });
     } catch (e) {
-      await setServerState({ ok: false, base, error: 'server not reachable at ' + base });
+      const storage = /storage/.test(e.message);
+      await setServerState({ ok: false, base, error: storage ? e.message : 'server not reachable at ' + base });
     } finally {
       lastSync = Date.now();
       syncing = null;
@@ -177,8 +184,11 @@ async function jump(id) {
 
 // ---- events ------------------------------------------------------------------
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(async () => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => {});
+  // Tabs open before install or reload get no content script on their own.
+  const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
+  for (const t of tabs) injectInto(t.id).catch(() => {});
 });
 
 chrome.action.onClicked.addListener((tab) => togglePick(tab));
@@ -207,7 +217,7 @@ const handlers = {
     if (!text) throw new Error('reply text is empty');
     const c = await mutate(msg.id, (c) => {
       if (msg.pageUrl && !M.sameUrl(c.url, msg.pageUrl)) throw new Error('comment ' + msg.id + ' is not on this page');
-      return M.addReply(c, text, msg.author || 'you');
+      return M.addReply(c, text, msg.author || 'you', msg.via);
     });
     requestSync();
     return { comment: c };

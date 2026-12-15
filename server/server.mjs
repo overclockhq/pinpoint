@@ -67,7 +67,7 @@ export class Store {
     if (body.reply !== undefined) {
       const r = typeof body.reply === 'string' ? { text: body.reply } : body.reply || {};
       if (!r.text || !String(r.text).trim()) throw new Error('reply.text is required');
-      c = model.addReply(c, r.text, r.author || 'agent');
+      c = model.addReply(c, r.text, r.author || 'agent', 'http');
     }
     this.comments.set(id, c);
     this.save();

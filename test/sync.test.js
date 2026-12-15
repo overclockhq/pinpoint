@@ -186,3 +186,58 @@ test('normalizeUrl', () => {
   assert.equal(M.normalizeUrl('https://a.com/p?q=1'), 'https://a.com/p?q=1');
   assert.equal(M.normalizeUrl('file:///tmp/a.html'), 'file:///tmp/a.html');
 });
+
+test('one comment the server rejects does not block the others or the pull', async () => {
+  await withServer(async ({ base }) => {
+    const good = comment();
+    const bad = comment({ text: 'x'.repeat(M.MAX_TEXT + 1) });
+    // The server already holds an agent reply on `good` that must come down.
+    await fetch(base + '/comments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(good) });
+    await fetch(base + '/comments/' + good.id, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reply: 'pulled anyway' }),
+    });
+    const state = { comments: { [bad.id]: bad, [good.id]: good }, pending: [bad.id, good.id] };
+    const result = await S.pushPull(state, fetch, base);
+    assert.deepEqual(result.failed.map((f) => f.id), [bad.id]);
+    const next = S.applySync(state, result).state;
+    assert.deepEqual(next.pending, [bad.id]);
+    assert.equal(next.comments[good.id].replies[0].text, 'pulled anyway');
+  });
+});
+
+test('HTTP replies are tagged via=http; oversized replies are refused', async () => {
+  await withServer(async ({ base }) => {
+    const c = comment();
+    await fetch(base + '/comments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
+    const patch = (body) => fetch(base + '/comments/' + c.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const ok = await (await patch({ reply: { text: 'hi', author: 'claude' } })).json();
+    assert.equal(ok.replies[0].via, 'http');
+    assert.equal(ok.replies[0].author, 'claude');
+    assert.equal((await patch({ reply: 'y'.repeat(M.MAX_TEXT + 1) })).status, 400);
+  });
+});
+
+test('POST repairs replies: null becomes [], replies without ids get ids and survive a merge', async () => {
+  await withServer(async ({ base }) => {
+    const post = async (body) =>
+      (await fetch(base + '/comments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    const a = await post({ url: 'http://localhost/a', text: 'null replies', replies: null });
+    assert.deepEqual(a.replies, []);
+    const b = await post({ url: 'http://localhost/b', text: 'no ids', replies: [{ author: 'claude', text: 'first' }] });
+    assert.equal(b.replies.length, 1);
+    assert.ok(b.replies[0].id);
+    const again = await post({ id: b.id, url: b.url, text: b.text });
+    assert.equal(again.replies.length, 1);
+  });
+});
+
+test('mergeComment: status and replies are order independent even when descriptive fields differ', () => {
+  const c = comment();
+  const x = M.setStatus(M.addReply(Object.assign({}, c, { pageTitle: 'A' }), 'one', 'a'), 'working');
+  const y = M.addReply(Object.assign({}, c, { pageTitle: 'B' }), 'two', 'b');
+  const xy = M.mergeComment(x, y);
+  const yx = M.mergeComment(y, x);
+  assert.equal(xy.status, yx.status);
+  assert.deepEqual(xy.replies, yx.replies);
+  assert.equal(xy.status, 'working');
+});

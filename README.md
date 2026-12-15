@@ -41,8 +41,16 @@ Pins re-attach after a reload and after SPA route changes (pushState, popstate a
 watched). If the element is gone, the pin moves to the bottom-right corner, labelled **Detached**,
 with the element's saved text. Pinpoint never drops a comment.
 
-Pick mode draws on a fixed overlay, so the page never shifts. The extension never touches the
-page's localStorage or cookies, and nothing leaves the machine.
+Pick mode draws on a fixed overlay, so the page never shifts, and presses go to the overlay, not the
+page, so open menus stay open. The extension never touches the page's localStorage or cookies, and
+it sends nothing anywhere except 127.0.0.1.
+
+**What the page can see.** For agents to read comments, a page with pins carries their text (and any
+replies) in its DOM, and `window.__pinpoint` is callable from the page's own scripts. A third-party
+script on that page can therefore read those comments, and could post replies through
+`window.__pinpoint`. Such replies are always attributed to an agent, never to "you", and are tagged
+`"via": "page"`, so an agent reading over HTTP can tell them apart. Avoid commenting secrets on
+third-party sites.
 
 ## Data model
 
@@ -68,7 +76,7 @@ One comment (as stored in `~/.pinpoint/comments.json` under `comments`, and retu
   "createdAt": "2026-12-15T07:10:00.000Z",
   "updatedAt": "2026-12-15T07:12:30.000Z",
   "replies": [
-    { "id": "r_mbx3m0c7k2p1d", "author": "agent", "text": "Done, it uses the primary style now.", "at": "2026-12-15T07:12:30.000Z" }
+    { "id": "r_mbx3m0c7k2p1d", "author": "claude", "text": "Done, it uses the primary style now.", "at": "2026-12-15T07:12:30.000Z", "via": "http" }
   ]
 }
 ```
@@ -80,6 +88,8 @@ One comment (as stored in `~/.pinpoint/comments.json` under `comments`, and retu
 - `rect` is the bounding box at pick time, in viewport (`x`, `y`) and document (`docX`, `docY`) pixels.
 - `screenshot` is a JPEG crop of the element from the visible viewport, at most 480×360.
 - `status` is one of `open`, `working`, `done`, `wontfix`.
+- A reply's `via` says where it came from when it wasn't typed in the extension: `page`
+  (`window.__pinpoint`) or `http` (the server). Comment and reply text is capped at 4000 characters.
 - Merging: replies are united by id, and the most recent `statusAt` wins.
 
 ## Agent API: in the page (Claude in Chrome)
@@ -105,7 +115,7 @@ document.querySelector('[data-pinpoint-id="pp_mbx3k2a1qz9ab"]')       // the pin
 ```
 
 `reply` and `setStatus` only work on comments that belong to the current page. The pin's thread
-shows the change straight away.
+shows the change straight away. A page-side reply can't use the author name `you`; it becomes `agent`.
 
 A typical loop for an agent: `list({status:'open'})`, then `setStatus(id,'working')`. Make the change
 in code, then `reply(id, 'what changed')` and `setStatus(id,'done')`.
@@ -160,12 +170,17 @@ node test/page/serve.mjs   # SPA test page on http://127.0.0.1:5180 (/, /pricing
 ## Permissions
 
 `activeTab`, `scripting`, `storage` and `sidePanel`, plus content scripts on `<all_urls>` (so pins come
-back after a reload). The content-script match also lets the service worker reach the local server
-and crop the element screenshot. There is no `tabs`, `cookies`, `history` or `webRequest` permission.
+back after a reload). The content-script match also lets the service worker reach the local server.
+The element screenshot uses `activeTab`, which Chrome grants when you press Alt+C or click the
+toolbar button. There is no `tabs`, `cookies`, `history` or `webRequest` permission.
 
 ## Limits
 
-- Comments live in `chrome.storage.local`, whose quota is 10 MB. Screenshots are about 20–40 KB each.
+- Comments live in `chrome.storage.local`, whose quota is 10 MB. Screenshots are about 20–40 KB each,
+  so that is a few hundred comments. When it is full, the side panel says "Storage full" and new
+  comments fail to save.
+- A comment the server rejects (too large, invalid) stays pending; it never blocks the others. The
+  side panel then shows "Synced · some rejected".
 - Chrome blocks content scripts on `chrome://` pages and the Web Store. `file://` pages need
   "Allow access to file URLs" on the extension's details page.
 - Pins inside cross-origin iframes are not supported.

@@ -8,6 +8,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const STATUSES = ['open', 'working', 'done', 'wontfix'];
   const TEXT_LIMIT = 300;
+  const MAX_TEXT = 4000;
 
   function rand(n) {
     const abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -76,12 +77,14 @@
     );
   }
 
-  // Merge two copies of the same comment. Replies are unioned by id, the most
-  // recent status change wins, and descriptive fields keep the first non-empty
-  // value. The result does not depend on which side is "local".
+  // Merge two copies of the same comment. Replies are unioned by id and the
+  // most recent status change wins, whichever side is passed first. Descriptive
+  // fields (text, selector, ...) are set once at creation and never edited, so
+  // they keep the first side's non-empty value.
   function mergeComment(a, b) {
-    if (!a) return b ? JSON.parse(JSON.stringify(b)) : a;
-    if (!b) return JSON.parse(JSON.stringify(a));
+    if (!a && !b) return a;
+    if (!a) return normalize(b);
+    if (!b) return normalize(a);
     const pick = (k) => (present(a[k]) ? a[k] : b[k]);
     const as = a.statusAt || '';
     const bs = b.statusAt || '';
@@ -111,6 +114,18 @@
     };
   }
 
+  // Repairs input from outside (agents posting over HTTP): replies must be an
+  // array and every reply needs an id, or later merges would drop it.
+  function normalize(c) {
+    const out = JSON.parse(JSON.stringify(c));
+    if (!Array.isArray(out.replies)) out.replies = [];
+    out.replies = out.replies
+      .filter((r) => r && typeof r.text === 'string')
+      .map((r) => Object.assign({ id: newId('r_'), author: 'agent', at: out.updatedAt || nowIso() }, r));
+    delete out.hasScreenshot;
+    return out;
+  }
+
   function sameComment(a, b) {
     return JSON.stringify(a) === JSON.stringify(b);
   }
@@ -121,17 +136,27 @@
     if (!present(c.id)) return 'id is required';
     if (!present(c.url)) return 'url is required';
     if (typeof c.text !== 'string') return 'text must be a string';
+    if (c.text.length > MAX_TEXT) return 'text is longer than ' + MAX_TEXT + ' characters';
     if (c.status && STATUSES.indexOf(c.status) < 0) return 'status must be one of ' + STATUSES.join(', ');
-    if (c.replies && !Array.isArray(c.replies)) return 'replies must be an array';
+    if (c.replies !== undefined && c.replies !== null && !Array.isArray(c.replies)) return 'replies must be an array';
+    for (const r of c.replies || []) {
+      if (!r || typeof r.text !== 'string') return 'each reply needs a text string';
+      if (r.text.length > MAX_TEXT) return 'a reply is longer than ' + MAX_TEXT + ' characters';
+    }
     return '';
   }
 
-  function makeReply(text, author) {
-    return { id: newId('r_'), author: author || 'agent', text: String(text), at: nowIso() };
+  function makeReply(text, author, via) {
+    const r = { id: newId('r_'), author: author || 'agent', text: String(text), at: nowIso() };
+    if (via) r.via = via;
+    return r;
   }
 
-  function addReply(c, text, author) {
-    const reply = makeReply(text, author);
+  // via: where the reply came from when it was not typed in the extension UI
+  // ('page' for window.__pinpoint, 'http' for the server API).
+  function addReply(c, text, author, via) {
+    if (String(text).length > MAX_TEXT) throw new Error('reply is longer than ' + MAX_TEXT + ' characters');
+    const reply = makeReply(text, author, via);
     const out = JSON.parse(JSON.stringify(c));
     out.replies = (out.replies || []).concat([reply]);
     out.updatedAt = reply.at;
@@ -159,6 +184,8 @@
   return {
     STATUSES,
     TEXT_LIMIT,
+    MAX_TEXT,
+    normalize,
     newId,
     nowIso,
     normalizeUrl,
