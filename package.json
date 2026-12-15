@@ -1,0 +1,16 @@
+{
+  "name": "pinpoint",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pin comments to page elements; a local agent reads and answers them.",
+  "scripts": {
+    "start": "node server/server.mjs",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18 (tests); >=16 (server)"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}

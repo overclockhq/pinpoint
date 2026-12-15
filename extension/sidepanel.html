@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pinpoint</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header>
+    <div class="top">
+      <h1>Comments</h1>
+      <span id="server" class="server" role="status"></span>
+    </div>
+    <div class="seg" role="group" aria-label="Filter by status" id="status-filter">
+      <button type="button" data-status="" aria-pressed="true">All</button>
+      <button type="button" data-status="open" aria-pressed="false"><span class="dotmark s-open"></span>Open</button>
+      <button type="button" data-status="working" aria-pressed="false"><span class="dotmark s-working"></span>Working</button>
+      <button type="button" data-status="done" aria-pressed="false"><span class="dotmark s-done"></span>Done</button>
+      <button type="button" data-status="wontfix" aria-pressed="false"><span class="dotmark s-wontfix"></span>Won't fix</button>
+    </div>
+    <div class="filters">
+      <label class="sr" for="url-filter">Filter by page</label>
+      <select id="url-filter">
+        <option value="">All pages</option>
+      </select>
+      <label class="sr" for="text-filter">Filter by URL or text</label>
+      <input id="text-filter" type="search" placeholder="Filter by URL or text" autocomplete="off" spellcheck="false">
+    </div>
+  </header>
+  <main>
+    <p id="count" class="count"></p>
+    <ul id="list" class="list" aria-label="Comments"></ul>
+    <div id="empty" class="empty" hidden></div>
+  </main>
+  <script src="lib/model.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

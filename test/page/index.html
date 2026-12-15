@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>pinpoint test page</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 0; color: #222; background: #fafafa; }
+    nav { display: flex; gap: 12px; padding: 12px 24px; background: #fff; border-bottom: 1px solid #ddd; }
+    nav a { color: #0b57d0; }
+    main { max-width: 720px; margin: 24px auto; padding: 0 24px; }
+    .card { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin: 16px 0; }
+    button { font: inherit; padding: 6px 12px; }
+    ul li { padding: 4px 0; }
+    .tall { height: 900px; }
+  </style>
+</head>
+<body>
+  <nav aria-label="Main">
+    <a href="/" data-route="/">Home</a>
+    <a href="/pricing" data-route="/pricing">Pricing</a>
+    <a href="/about" data-route="/about">About</a>
+  </nav>
+  <main id="app"></main>
+  <script>
+    // A tiny client-side router: pushState routes that re-render #app.
+    const routes = {
+      '/': () => `
+        <h1>Home</h1>
+        <div class="card"><p>Welcome to the test page.</p>
+          <button data-testid="cta-primary">Start free trial</button>
+          <button id="secondary">Talk to sales</button>
+          <button aria-label="Open settings">⚙</button>
+        </div>
+        <div class="card" id="removable"><p>This banner can be removed.</p>
+          <button id="remove-banner" onclick="document.getElementById('removable').remove()">Remove banner</button>
+        </div>
+        <ul><li>Apples</li><li>Pears</li><li>Plums</li></ul>
+        <div class="tall"></div><p>Footer note at the bottom.</p>`,
+      '/pricing': () => `
+        <h1>Pricing</h1>
+        <div class="card"><h2>Team</h2><p>$12 per seat per month.</p><button data-testid="buy-team">Buy Team</button></div>
+        <div class="card"><h2>Business</h2><p>$30 per seat per month.</p><button data-testid="buy-business">Buy Business</button></div>`,
+      '/about': () => `<h1>About</h1><p>We build test pages.</p>`,
+    };
+    function render() {
+      const view = routes[location.pathname] || routes['/'];
+      document.getElementById('app').innerHTML = view();
+      document.title = 'pinpoint test page · ' + (location.pathname === '/' ? 'Home' : location.pathname.slice(1));
+    }
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('a[data-route]');
+      if (!a) return;
+      e.preventDefault();
+      history.pushState({}, '', a.dataset.route);
+      render();
+    });
+    window.addEventListener('popstate', render);
+    render();
+  </script>
+</body>
+</html>
