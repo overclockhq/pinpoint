@@ -8,9 +8,13 @@
     "test": "node --test test/*.test.js"
   },
   "engines": {
-    "node": ">=18 (tests); >=16 (server)"
+    "node": ">=16"
   },
   "devDependencies": {
     "jsdom": "^26.1.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/overclockhq/pinpoint.git"
   }
 }

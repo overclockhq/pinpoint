@@ -39,4 +39,4 @@ print("  curl -s -X PATCH %s/comments/<id> -H 'Content-Type: application/json' -
 print("  curl -s -X PATCH %s/comments/<id> -H 'Content-Type: application/json' "
       "-d '{\"reply\":{\"text\":\"...\",\"author\":\"claude\"},\"status\":\"done\"}'" % base)
 print('  In Chrome: window.__pinpoint.list(), reply(id, text), setStatus(id, s). Full API: %s' %
-      os.path.normpath(os.path.join(here, '..', 'README.md')))
+      os.path.normpath(os.path.join(here, '..', 'docs', 'agent-api.md')))
