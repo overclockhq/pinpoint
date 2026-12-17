@@ -38,17 +38,21 @@
       : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
   }
 
+  function live() {
+    return Object.values(comments).filter((c) => !c.deleted);
+  }
+
   function renderUrlOptions() {
     const current = urlFilter.value;
     const pages = new Map();
-    for (const c of Object.values(comments)) {
+    for (const c of live()) {
       const key = M.normalizeUrl(c.url);
       const p = pages.get(key) || { title: c.pageTitle, n: 0 };
       p.n++;
       pages.set(key, p);
     }
     urlFilter.innerHTML = '';
-    urlFilter.append(new Option('All pages (' + Object.keys(comments).length + ')', ''));
+    urlFilter.append(new Option('All pages (' + live().length + ')', ''));
     for (const [key, p] of Array.from(pages).sort()) {
       urlFilter.append(new Option((p.title ? p.title + ' — ' : '') + shortUrl(key) + ' (' + p.n + ')', key));
     }
@@ -58,7 +62,7 @@
   function render() {
     const q = textFilter.value.trim().toLowerCase();
     const page = urlFilter.value;
-    const items = Object.values(comments)
+    const items = live()
       .filter((c) => !status || c.status === status)
       .filter((c) => !page || M.normalizeUrl(c.url) === page)
       .filter((c) => !q || (c.url + ' ' + c.pageTitle + ' ' + c.text + ' ' + c.elementText).toLowerCase().includes(q))
@@ -103,6 +107,31 @@
         if (!r || !r.ok) li.append(el('div', 'jumperr', 'Could not open it: ' + ((r && r.error) || 'no answer')));
         else if (r.attached === false) li.append(el('div', 'jumperr', 'Opened. The element is detached; its thread is open.'));
       };
+      const del = el('button', 'del', 'Delete');
+      del.type = 'button';
+      del.setAttribute('aria-label', 'Delete this comment');
+      let armed = false;
+      del.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        if (!armed) {
+          armed = true;
+          del.textContent = 'Confirm delete';
+          del.setAttribute('aria-label', 'Click again to delete this comment for good');
+          return;
+        }
+        del.disabled = true;
+        const r = await chrome.runtime.sendMessage({ type: 'delete', id: c.id }).catch((e) => ({ ok: false, error: e.message }));
+        if (!r || !r.ok) {
+          del.disabled = false;
+          li.append(el('div', 'jumperr', 'Could not delete: ' + ((r && r.error) || 'no answer')));
+        }
+      });
+      del.addEventListener('blur', () => {
+        armed = false;
+        del.textContent = 'Delete';
+      });
+      del.addEventListener('keydown', (ev) => ev.stopPropagation());
+      meta.append(el('span', 'grow'), del);
       li.addEventListener('click', jump);
       li.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') {
@@ -112,7 +141,7 @@
       });
       list.append(li);
     }
-    const total = Object.keys(comments).length;
+    const total = live().length;
     count.textContent = items.length === total ? total + ' comments' : items.length + ' of ' + total + ' comments';
     count.hidden = total === 0;
     empty.hidden = items.length > 0;

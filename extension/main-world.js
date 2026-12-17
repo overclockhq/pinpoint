@@ -69,13 +69,17 @@
       if (!STATUSES.includes(status)) return Promise.reject(new Error('status must be one of ' + STATUSES.join(', ')));
       return call('status', { id, status });
     },
+    // Deletes the comment (everywhere, after sync). Resolves to { id, deleted: true }.
+    remove(id) {
+      return call('remove', { id });
+    },
     // Scrolls to the pinned element and opens its thread.
     focus(id) {
       return call('focus', { id });
     },
     help:
       'window.__pinpoint: list(filter?) -> comments on this page; get(id); reply(id, text, author?) -> Promise; ' +
-      'setStatus(id, "open"|"working"|"done"|"wontfix") -> Promise; focus(id) -> Promise. ' +
+      'setStatus(id, "open"|"working"|"done"|"wontfix") -> Promise; remove(id) -> Promise; focus(id) -> Promise. ' +
       'Same data as <script type="application/json" id="pinpoint-comments">. Pins carry data-pinpoint-id.',
   });
 })();

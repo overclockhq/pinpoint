@@ -34,12 +34,18 @@ when the server comes back. The side panel shows "Offline · will sync" until th
 | Comment on an element | In pick mode, hover (outline) and click. Type, then **⌘/Ctrl+Enter** or **Comment** |
 | Open a thread | Click the numbered pin |
 | Change status | Open / Working / Done / Won't fix in the thread |
+| Delete a comment | **Delete** in the thread or on its side-panel row, then **Confirm delete** |
 | All comments | **Alt+Shift+C** opens the side panel (or use Chrome's side panel menu) |
 | Leave pick mode / close a thread | **Esc** |
 
 Pins re-attach after a reload and after SPA route changes (pushState, popstate and hash routes are
 watched). If the element is gone, the pin moves to the bottom-right corner, labelled **Detached**,
-with the element's saved text. Pinpoint never drops a comment.
+with the element's saved text. Pinpoint never drops a comment on its own; only an explicit delete
+removes one.
+
+A delete leaves a small tombstone (`id`, `url`, `deleted: true`, `deletedAt`, no text or screenshot)
+that syncs like any other change. A delete made offline, in another tab, or over HTTP therefore
+reaches every side, and a stale copy pushed later cannot bring the comment back.
 
 Pick mode draws on a fixed overlay, so the page never shifts, and presses go to the overlay, not the
 page, so open menus stay open. The extension never touches the page's localStorage or cookies, and
@@ -108,13 +114,14 @@ window.__pinpoint.list({ status: 'open' })       // only open ones
 window.__pinpoint.get('pp_mbx3k2a1qz9ab')        // one comment
 await window.__pinpoint.reply('pp_mbx3k2a1qz9ab', 'Fixed in header.tsx', 'claude')  // -> updated comment
 await window.__pinpoint.setStatus('pp_mbx3k2a1qz9ab', 'done')                       // -> updated comment
+await window.__pinpoint.remove('pp_mbx3k2a1qz9ab')                                 // -> { id, deleted: true }
 await window.__pinpoint.focus('pp_mbx3k2a1qz9ab')  // scroll to the element and open its thread
 window.__pinpoint.help                             // one-line summary
 JSON.parse(document.getElementById('pinpoint-comments').textContent)  // same data, no API needed
 document.querySelector('[data-pinpoint-id="pp_mbx3k2a1qz9ab"]')       // the pin element
 ```
 
-`reply` and `setStatus` only work on comments that belong to the current page. The pin's thread
+`reply`, `setStatus` and `remove` only work on comments that belong to the current page. The pin's thread
 shows the change straight away. A page-side reply can't use the author name `you`; it becomes `agent`.
 
 A typical loop for an agent: `list({status:'open'})`, then `setStatus(id,'working')`. Make the change
@@ -145,6 +152,10 @@ curl -s -X PATCH 'http://127.0.0.1:7341/comments' -H 'Content-Type: application/
 curl -s -X POST 'http://127.0.0.1:7341/comments' -H 'Content-Type: application/json' \
   -d '{"url": "https://app.example.com/settings", "text": "Check the empty state"}'
 
+# delete (leaves a tombstone; later PATCHes get 410)
+curl -s -X DELETE 'http://127.0.0.1:7341/comments/pp_mbx3k2a1qz9ab'
+curl -s 'http://127.0.0.1:7341/comments?deleted=1'             # include tombstones
+
 curl -s 'http://127.0.0.1:7341/health'
 ```
 
@@ -165,7 +176,8 @@ node test/page/serve.mjs   # SPA test page on http://127.0.0.1:5180 (/, /pricing
 - `test/selector.test.js`: selector priority, uniqueness, escaping, generated ids, the short CSS path
 - `test/reattach.test.js`: reload, reordered lists, changed text, removed elements (detached), SPA re-render
 - `test/sync.test.js`: offline then online, server-side replies reaching the extension, conflicting
-  edits, the in-flight edit race, `?status=` and `?url=`, the 127.0.0.1 binding, origin and host checks
+  edits, the in-flight edit race, `?status=` and `?url=`, the 127.0.0.1 binding, origin and host checks,
+  a rejected comment not blocking sync, and delete (offline, over HTTP, no resurrection, delete beats a reply)
 
 ## Permissions
 

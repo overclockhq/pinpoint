@@ -42,8 +42,9 @@ export class Store {
     fs.renameSync(tmp, this.file);
   }
 
-  list({ status, url } = {}) {
+  list({ status, url, deleted } = {}) {
     let out = Array.from(this.comments.values());
+    if (!deleted) out = out.filter((c) => !c.deleted);
     if (status) {
       const want = new Set(status.split(','));
       out = out.filter((c) => want.has(c.status));
@@ -60,9 +61,19 @@ export class Store {
     return merged;
   }
 
+  remove(id) {
+    const c = this.comments.get(id);
+    if (!c) return null;
+    const t = model.mergeComment(c, model.markDeleted(c));
+    this.comments.set(id, t);
+    this.save();
+    return t;
+  }
+
   patch(id, body) {
     let c = this.comments.get(id);
     if (!c) return null;
+    if (c.deleted) throw Object.assign(new Error('comment ' + id + ' was deleted'), { code: 410 });
     if (body.status !== undefined) c = model.setStatus(c, body.status);
     if (body.reply !== undefined) {
       const r = typeof body.reply === 'string' ? { text: body.reply } : body.reply || {};
@@ -122,7 +133,7 @@ export function createServer({ dataDir, port }) {
     if (!allowed(req, actualPort)) return send(res, 403, { error: 'forbidden origin or host' });
     if (req.method === 'OPTIONS') {
       return send(res, 204, undefined, Object.assign({}, cors, {
-        'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+        'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type',
       }));
     }
@@ -138,7 +149,7 @@ export function createServer({ dataDir, port }) {
       if (req.method === 'GET' && !id) {
         const status = url.searchParams.get('status') || '';
         const page = url.searchParams.get('url') || '';
-        let list = store.list({ status, url: page });
+        let list = store.list({ status, url: page, deleted: url.searchParams.get('deleted') === '1' });
         if (url.searchParams.get('lite') === '1') list = list.map(model.lite);
         return send(res, 200, list, cors);
       }
@@ -148,6 +159,10 @@ export function createServer({ dataDir, port }) {
         if (!m) return send(res, 404, { error: 'no screenshot' }, cors);
         res.writeHead(200, Object.assign({ 'Content-Type': m[1] }, cors));
         return res.end(Buffer.from(m[2], 'base64'));
+      }
+      if (req.method === 'DELETE' && id) {
+        const c = store.remove(id);
+        return c ? send(res, 200, c, cors) : send(res, 404, { error: 'no comment ' + id }, cors);
       }
       if (req.method === 'GET' && id) {
         const c = store.comments.get(id);

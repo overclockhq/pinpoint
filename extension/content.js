@@ -92,6 +92,9 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-
 .btn.primary { background: var(--ink); color: var(--ink-fg); border-color: var(--ink); }
 .btn.primary:hover { opacity: 0.88; }
 .btn:disabled { opacity: 0.5; cursor: default; }
+.btn.danger { color: #b91c1c; border-color: transparent; background: transparent; padding: 0 6px; }
+.btn.danger:hover { background: var(--field); }
+@media (prefers-color-scheme: dark) { .btn.danger { color: #f87171; } }
 .icon { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 4px;
   background: transparent; color: var(--muted); cursor: pointer; padding: 0; flex: none; }
 .icon:hover { background: var(--field); color: var(--fg); }
@@ -530,6 +533,33 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
       err.textContent = e.message;
     };
     const actions = el('div', 'actions');
+    const del = el('button', 'btn danger', 'Delete');
+    del.type = 'button';
+    del.setAttribute('aria-label', 'Delete this comment');
+    let armed = false;
+    del.addEventListener('click', async () => {
+      if (!armed) {
+        armed = true;
+        del.textContent = 'Confirm delete';
+        del.setAttribute('aria-label', 'Click again to delete this comment for good');
+        return;
+      }
+      del.disabled = true;
+      try {
+        const r = await send({ type: 'delete', id: c.id });
+        closePop();
+        putLocal(r.comment);
+      } catch (e) {
+        del.disabled = false;
+        showErr(e);
+      }
+    });
+    del.addEventListener('blur', () => {
+      armed = false;
+      del.textContent = 'Delete';
+      del.setAttribute('aria-label', 'Delete this comment');
+    });
+    actions.append(del, el('span', 'grow'));
     const send_ = el('button', 'btn primary', 'Reply');
     send_.type = 'button';
     const submit = async () => {
@@ -678,7 +708,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   function refresh() {
     ensureRoot();
     page = Object.values(all)
-      .filter((c) => M.sameUrl(c.url, location.href))
+      .filter((c) => !c.deleted && M.sameUrl(c.url, location.href))
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
     reattach();
     writeJson();
@@ -778,6 +808,12 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
         const r = await send({ type: 'status', id: a.id, status: a.status, pageUrl: location.href });
         putLocal(r.comment);
         return answer(rid, true, M.lite(r.comment));
+      }
+      if (op === 'remove') {
+        const r = await send({ type: 'delete', id: a.id, pageUrl: location.href });
+        if (openId === a.id) closePop();
+        putLocal(r.comment);
+        return answer(rid, true, { id: a.id, deleted: true });
       }
       if (op === 'focus') return answer(rid, true, focusComment(a.id));
       throw new Error('unknown call ' + op);

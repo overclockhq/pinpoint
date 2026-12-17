@@ -241,3 +241,50 @@ test('mergeComment: status and replies are order independent even when descripti
   assert.deepEqual(xy.replies, yx.replies);
   assert.equal(xy.status, 'working');
 });
+
+test('delete in the extension while offline: the server copy becomes a tombstone and never comes back', async () => {
+  await withServer(async ({ base }) => {
+    const c = comment();
+    let state = await sync({ comments: { [c.id]: c }, pending: [c.id] }, base);
+    // Offline delete: stored locally, pending.
+    state = { comments: { [c.id]: M.markDeleted(state.comments[c.id]) }, pending: [c.id] };
+    await assert.rejects(S.pushPull(state, fetch, 'http://127.0.0.1:1'));
+    state = await sync(state, base);
+    assert.equal(state.comments[c.id].deleted, true);
+    assert.equal(state.comments[c.id].text, undefined);
+    assert.deepEqual(state.pending, []);
+    // Hidden from agents by default, visible with ?deleted=1.
+    assert.deepEqual(await (await fetch(base + '/comments')).json(), []);
+    const all = await (await fetch(base + '/comments?deleted=1')).json();
+    assert.equal(all[0].deleted, true);
+    // A stale copy pushed again (another tab, an old client) cannot resurrect it.
+    const r = await (await fetch(base + '/comments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) })).json();
+    assert.equal(r.deleted, true);
+    assert.equal(r.text, undefined);
+  });
+});
+
+test('DELETE over HTTP reaches the extension; the deleted comment is not re-pushed', async () => {
+  await withServer(async ({ base }) => {
+    const c = comment();
+    let state = await sync({ comments: { [c.id]: c }, pending: [c.id] }, base);
+    const del = await fetch(base + '/comments/' + c.id, { method: 'DELETE' });
+    assert.equal(del.status, 200);
+    state = await sync(state, base);
+    assert.equal(state.comments[c.id].deleted, true);
+    assert.deepEqual(state.pending, []);
+    assert.equal(state.comments[c.id].screenshot, undefined);
+    // Replies and status changes on a deleted comment are refused.
+    const p = await fetch(base + '/comments/' + c.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reply: 'late' }) });
+    assert.equal(p.status, 410);
+    assert.equal((await fetch(base + '/comments/nope', { method: 'DELETE' })).status, 404);
+  });
+});
+
+test('a delete wins over a concurrent reply, whichever side merges first', () => {
+  const c = comment();
+  const replied = M.addReply(c, 'late reply', 'claude');
+  const gone = M.markDeleted(c);
+  assert.deepEqual(M.mergeComment(replied, gone), M.mergeComment(gone, replied));
+  assert.equal(M.mergeComment(replied, gone).deleted, true);
+});

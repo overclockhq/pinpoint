@@ -230,6 +230,14 @@ const handlers = {
     requestSync();
     return { comment: c };
   },
+  async delete(msg) {
+    const c = await mutate(msg.id, (c) => {
+      if (msg.pageUrl && !M.sameUrl(c.url, msg.pageUrl)) throw new Error('comment ' + msg.id + ' is not on this page');
+      return M.markDeleted(c);
+    });
+    requestSync();
+    return { comment: c };
+  },
   async capture(msg, sender) {
     const shot = await captureCrop(sender.tab.windowId, msg.rect, msg.viewportWidth);
     return { screenshot: shot };

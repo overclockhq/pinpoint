@@ -83,6 +83,8 @@
   // they keep the first side's non-empty value.
   function mergeComment(a, b) {
     if (!a && !b) return a;
+    // A delete on either side wins for good, so a deleted comment never comes back.
+    if ((a && a.deleted) || (b && b.deleted)) return tombstone(a, b);
     if (!a) return normalize(b);
     if (!b) return normalize(a);
     const pick = (k) => (present(a[k]) ? a[k] : b[k]);
@@ -114,9 +116,31 @@
     };
   }
 
+  // What is kept of a deleted comment: enough to stop either side from
+  // re-creating it, nothing else (no text, no screenshot).
+  function tombstone(a, b) {
+    a = a || {};
+    b = b || {};
+    const del = (x) => (x.deleted ? x.deletedAt || x.updatedAt || '' : '');
+    return {
+      id: a.id || b.id,
+      url: a.url || b.url,
+      deleted: true,
+      deletedAt: earlierIso(del(a), del(b)),
+      createdAt: earlierIso(a.createdAt, b.createdAt),
+      updatedAt: laterIso(a.updatedAt, b.updatedAt),
+    };
+  }
+
+  function markDeleted(c) {
+    const now = nowIso();
+    return tombstone(Object.assign({}, c, { deleted: true, deletedAt: now, updatedAt: now }));
+  }
+
   // Repairs input from outside (agents posting over HTTP): replies must be an
   // array and every reply needs an id, or later merges would drop it.
   function normalize(c) {
+    if (c.deleted) return tombstone(c);
     const out = JSON.parse(JSON.stringify(c));
     if (!Array.isArray(out.replies)) out.replies = [];
     out.replies = out.replies
@@ -135,6 +159,7 @@
     if (!c || typeof c !== 'object') return 'comment must be an object';
     if (!present(c.id)) return 'id is required';
     if (!present(c.url)) return 'url is required';
+    if (c.deleted) return '';
     if (typeof c.text !== 'string') return 'text must be a string';
     if (c.text.length > MAX_TEXT) return 'text is longer than ' + MAX_TEXT + ' characters';
     if (c.status && STATUSES.indexOf(c.status) < 0) return 'status must be one of ' + STATUSES.join(', ');
@@ -186,6 +211,8 @@
     TEXT_LIMIT,
     MAX_TEXT,
     normalize,
+    tombstone,
+    markDeleted,
     newId,
     nowIso,
     normalizeUrl,

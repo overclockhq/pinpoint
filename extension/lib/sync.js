@@ -41,7 +41,9 @@
         failed.push({ id, error: e.message });
       }
     }
-    const remote = await request(fetchImpl, base + '/comments?lite=1', { method: 'GET' });
+    // deleted=1: tombstones must come down too, or a delete made over HTTP
+    // would look like a reset server file and the comment would be re-pushed.
+    const remote = await request(fetchImpl, base + '/comments?lite=1&deleted=1', { method: 'GET' });
     return { pushed, remote, failed };
   }
 
