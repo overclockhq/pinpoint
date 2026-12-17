@@ -244,5 +244,63 @@
     return null;
   }
 
-  return { buildSelector, resolve, visibleText, textSimilarity, roleOf, looksGenerated, cssPath };
+  // Picks the most specific element at viewport point (x, y): the smallest
+  // visible element whose box contains the point. Besides the browser's hit
+  // test it searches the hits' descendants, which finds labels drawn with
+  // pointer-events: none and content under a transparent overlay (common in
+  // diagram and canvas UIs, where the top hit is a large pan/zoom layer).
+  //   skip(el) -> true for elements that must never be picked (pinpoint's own).
+  function pickAt(doc, x, y, skip, budget) {
+    const view = doc.defaultView;
+    const html = doc.documentElement;
+    const hits = (doc.elementsFromPoint(x, y) || []).filter((e) => !skip(e) && e !== html && e !== doc.body);
+    if (!hits.length) return null;
+    const areaAt = (e) => {
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? r.width * r.height : 0;
+    };
+    const shown = (e) => {
+      const s = view && view.getComputedStyle ? view.getComputedStyle(e) : null;
+      return !s || (s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0');
+    };
+    // A descendant found by geometry only counts if no scrolling or clipping
+    // ancestor between it and the hit cuts the point off.
+    const unclipped = (e, top) => {
+      for (let a = e.parentElement; a && a !== top; a = a.parentElement) {
+        const s = view && view.getComputedStyle ? view.getComputedStyle(a) : null;
+        if (s && s.overflow && s.overflow !== 'visible' && !areaAt(a)) return false;
+      }
+      return true;
+    };
+    let best = null;
+    let bestArea = Infinity;
+    const seen = new Set();
+    for (const h of hits) {
+      seen.add(h);
+      const a = areaAt(h);
+      if (a && a < bestArea && shown(h)) {
+        best = h;
+        bestArea = a;
+      }
+    }
+    let left = budget || 4000;
+    const bySize = hits.slice().sort((p, q) => (areaAt(p) || Infinity) - (areaAt(q) || Infinity));
+    for (const h of bySize) {
+      for (const d of h.querySelectorAll('*')) {
+        if (left-- <= 0) break;
+        if (seen.has(d)) continue;
+        seen.add(d);
+        if (skip(d)) continue;
+        const a = areaAt(d);
+        if (a && a < bestArea && shown(d) && unclipped(d, h)) {
+          best = d;
+          bestArea = a;
+        }
+      }
+      if (left <= 0) break;
+    }
+    return best;
+  }
+
+  return { buildSelector, resolve, visibleText, textSimilarity, roleOf, looksGenerated, cssPath, pickAt };
 });

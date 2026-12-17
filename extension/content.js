@@ -145,7 +145,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     '<div class="pp">' +
     '<div class="glass" hidden></div>' +
     '<div class="hover" hidden><span class="hover-tag"></span></div>' +
-    '<div class="hint" hidden role="status">Click an element to comment · <kbd>Esc</kbd> to stop</div>' +
+    '<div class="hint" hidden role="status">Click an element to comment · <kbd>↑</kbd><kbd>↓</kbd> parent / child · <kbd>Esc</kbd> to stop</div>' +
     '<slot></slot>' +
     '<div class="pop" hidden role="dialog" aria-label="pinpoint comment"></div>' +
     '</div>';
@@ -622,13 +622,11 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   // ---- pick mode -----------------------------------------------------------------------
 
   function targetAt(x, y) {
-    for (const e of document.elementsFromPoint(x, y)) {
-      if (isOurs(e)) continue;
-      if (e === document.documentElement || e === document.body) return null;
-      return e;
-    }
-    return null;
+    return Sel.pickAt(document, x, y, isOurs);
   }
+
+  // Arrow keys in pick mode: up to the parent, down back to the child.
+  let pickTrail = [];
 
   function showHover(target) {
     hoverEl = target;
@@ -654,7 +652,17 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     root.setAttribute('data-picking', on ? 'true' : 'false');
   }
 
-  glass.addEventListener('mousemove', (ev) => showHover(targetAt(ev.clientX, ev.clientY)));
+  let moveFrame = 0;
+  let lastMove = null;
+  glass.addEventListener('mousemove', (ev) => {
+    lastMove = ev;
+    if (moveFrame) return;
+    moveFrame = requestAnimationFrame(() => {
+      moveFrame = 0;
+      pickTrail = [];
+      showHover(targetAt(lastMove.clientX, lastMove.clientY));
+    });
+  });
   let pressTarget = null;
   const PRESS_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'contextmenu', 'dblclick'];
   // While picking, presses must not reach the page (an open menu would close
@@ -665,13 +673,13 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     ev.stopImmediatePropagation();
     if (ev.type === 'pointerdown' || ev.type === 'mousedown' || ev.type === 'touchstart') {
       const pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
-      if (!pressTarget) pressTarget = targetAt(pt.clientX, pt.clientY);
+      if (!pressTarget) pressTarget = hoverEl || targetAt(pt.clientX, pt.clientY);
     }
   }
   glass.addEventListener('click', async (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
-    const target = pressTarget || hoverEl || targetAt(ev.clientX, ev.clientY);
+    const target = hoverEl || pressTarget || targetAt(ev.clientX, ev.clientY);
     pressTarget = null;
     if (!target) return;
     setPicking(false);
@@ -704,6 +712,20 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
       ev.stopPropagation();
       if (draft) closePop();
       setPicking(!picking);
+      return;
+    }
+    if (picking && hoverEl && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown')) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.key === 'ArrowUp') {
+        const up = hoverEl.parentElement;
+        if (up && up !== document.body && up !== document.documentElement) {
+          pickTrail.push(hoverEl);
+          showHover(up);
+        }
+      } else if (pickTrail.length) {
+        showHover(pickTrail.pop());
+      }
       return;
     }
     if (ev.key === 'Escape') {
