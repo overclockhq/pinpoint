@@ -684,7 +684,21 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     d.shot = shot;
   });
 
+  function editable(t) {
+    return !!(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));
+  }
+
   function onKey(ev) {
+    // Alt+C also works from the page itself, for when Chrome's shortcut is
+    // unassigned or taken by another extension. Skipped in text fields so
+    // Option+C still types on macOS.
+    if (ev.code === 'KeyC' && ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !editable(ev.composedPath()[0])) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (draft) closePop();
+      setPicking(!picking);
+      return;
+    }
     if (ev.key === 'Escape') {
       if (picking) {
         setPicking(false);
