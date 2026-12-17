@@ -22,6 +22,10 @@ While pick mode is on, a transparent layer covers the page:
 - Scrolling still works.
 - Clicking an element saves a screenshot of it first, then opens the comment box.
 
+![Pick mode: the hovered button is outlined and labelled with its tag and size](images/pick-mode.png)
+
+![The comment box opens next to the picked element](images/new-comment.png)
+
 ## Pins
 
 Each comment on the page has a small numbered dot. Its colour shows the status:
@@ -48,12 +52,16 @@ Click a pin to open its thread:
 - **Delete**: click **Delete**, then **Confirm delete**. Clicking elsewhere cancels.
 - **Footer**: the comment id (agents use it), the sync state, and **All comments**.
 
+![A thread: the comment, its status, and two replies from an agent](images/thread.png)
+
 ## Detached pins
 
 pinpoint finds the element again after a reload or a route change. If it can't (the element was
 removed, or the page changed beyond recognition), the pin moves to the bottom-right corner of the
 window, labelled **Detached** with the element's saved text. Its thread works as usual and also says
 the element is gone.
+
+![A detached pin in the corner, with its thread explaining the element is gone](images/detached.png)
 
 A detached pin re-attaches on its own if the element comes back. pinpoint never deletes a comment
 because its element is missing.

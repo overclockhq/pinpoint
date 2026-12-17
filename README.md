@@ -10,6 +10,12 @@ up, makes the change, replies in the pin's thread and closes it. You see the rep
 
 Everything stays on your machine. The extension talks only to a small server on `127.0.0.1`.
 
+![Pin a comment, an agent replies, the comment is closed](docs/images/pin-reply-done.gif)
+
+| Pick an element | Write the comment | The agent answers in the thread |
+| --- | --- | --- |
+| ![Pick mode outlines the element under the mouse](docs/images/pick-mode.png) | ![The comment box opens next to the element](docs/images/new-comment.png) | ![A thread with two agent replies, marked done](docs/images/thread.png) |
+
 ## What it does
 
 - **Pick and pin.** Press **Alt+C** (Option+C on macOS) or click the toolbar button, hover to
