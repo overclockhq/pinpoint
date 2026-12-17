@@ -137,6 +137,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     'style',
     'all: initial !important; position: fixed !important; top: 0 !important; left: 0 !important; width: 0 !important; height: 0 !important; z-index: 2147483647 !important; display: block !important; contain: style !important;'
   );
+  // The running build, so an agent can tell whether a reload took effect.
+  root.setAttribute('data-pinpoint-version', chrome.runtime.getManifest().version);
   const shadow = root.attachShadow({ mode: 'open' });
   shadow.innerHTML =
     '<style>' + CSS + '</style>' +
