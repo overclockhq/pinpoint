@@ -165,6 +165,31 @@ curl -s 'http://127.0.0.1:7341/health'
 Replies and status changes made over HTTP show up in the open pin's thread within about a second.
 Visible tabs and the open side panel sync every second.
 
+## Making a Claude session aware of comments
+
+A Claude session only knows about comments if something tells it. Three ways, from manual to automatic:
+
+1. **Ask it.** For example: "Read pinpoint/README.md, list open pinpoint comments
+   (`GET /comments?status=open`), and for each one set it to working, fix it, reply with what changed,
+   and set it to done."
+2. **Project instructions.** Add a line to the project's `CLAUDE.md`: "Before UI work, run
+   `curl -s 'http://127.0.0.1:7341/comments?status=open&lite=1'` and handle open pinpoint comments."
+3. **A hook (automatic).** `scripts/claude-hook.sh` prints a short list of open and working comments,
+   with the calls to answer them, and nothing when there are none or the server is down. Claude Code
+   adds a hook's output to the session's context. Add it to `~/.claude/settings.json` (all projects)
+   or a project's `.claude/settings.json`:
+
+   ```json
+   {
+     "hooks": {
+       "SessionStart": [{ "hooks": [{ "type": "command", "command": "~/Desktop/github/Claude/claude/pinpoint/scripts/claude-hook.sh" }] }],
+       "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "~/Desktop/github/Claude/claude/pinpoint/scripts/claude-hook.sh" }] }]
+     }
+   }
+   ```
+
+   With `UserPromptSubmit`, a comment you pin while a session is open shows up with your next message.
+
 ## Tests
 
 ```sh
