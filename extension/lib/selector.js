@@ -250,14 +250,55 @@
   // pointer-events: none and content under a transparent overlay (common in
   // diagram and canvas UIs, where the top hit is a large pan/zoom layer).
   //   skip(el) -> true for elements that must never be picked (pinpoint's own).
+  const STROKE_TAGS = { line: 1, path: 1, polyline: 1, polygon: 1 };
+  const STROKE_SLOP = 5;
+
+  // True when the point is within STROKE_SLOP px of an SVG shape's stroke.
+  // Connector lines and arrows are thin, and a straight one has a zero-size
+  // bounding box, so they can only be hit this way.
+  function nearStroke(el, x, y, view) {
+    if (!STROKE_TAGS[el.tagName.toLowerCase()] || typeof el.isPointInStroke !== 'function') return false;
+    const s = view && view.getComputedStyle ? view.getComputedStyle(el) : null;
+    if (s && (s.stroke === 'none' || s.visibility === 'hidden' || s.display === 'none')) return false;
+    const ctm = el.getScreenCTM && el.getScreenCTM();
+    if (!ctm) return false;
+    const inv = ctm.inverse();
+    for (let r = 0; r <= STROKE_SLOP; r += STROKE_SLOP / 2) {
+      const steps = r === 0 ? 1 : 8;
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const px = x + r * Math.cos(a);
+        const py = y + r * Math.sin(a);
+        const pt = { x: inv.a * px + inv.c * py + inv.e, y: inv.b * px + inv.d * py + inv.f };
+        try {
+          if (el.isPointInStroke(pt)) return true;
+        } catch (e) {
+          return false;
+        }
+      }
+    }
+    return false;
+  }
+
   function pickAt(doc, x, y, skip, budget) {
     const view = doc.defaultView;
     const html = doc.documentElement;
     const hits = (doc.elementsFromPoint(x, y) || []).filter((e) => !skip(e) && e !== html && e !== doc.body);
     if (!hits.length) return null;
-    const areaAt = (e) => {
+    const boxArea = (e) => {
       const r = e.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? r.width * r.height : 0;
+    };
+    // A shape whose stroke is under the cursor counts as tiny, so a line wins
+    // over the box it crosses. Outside its stroke, an unfilled line or path
+    // is never picked just because its bounding box contains the point.
+    const areaAt = (e) => {
+      if (STROKE_TAGS[e.tagName.toLowerCase()]) {
+        if (nearStroke(e, x, y, view)) return 1;
+        const s = view && view.getComputedStyle ? view.getComputedStyle(e) : null;
+        if (s && s.fill === 'none') return 0;
+      }
+      return boxArea(e);
     };
     const shown = (e) => {
       const s = view && view.getComputedStyle ? view.getComputedStyle(e) : null;
@@ -268,7 +309,7 @@
     const unclipped = (e, top) => {
       for (let a = e.parentElement; a && a !== top; a = a.parentElement) {
         const s = view && view.getComputedStyle ? view.getComputedStyle(a) : null;
-        if (s && s.overflow && s.overflow !== 'visible' && !areaAt(a)) return false;
+        if (s && s.overflow && s.overflow !== 'visible' && !boxArea(a)) return false;
       }
       return true;
     };
@@ -284,7 +325,7 @@
       }
     }
     let left = budget || 4000;
-    const bySize = hits.slice().sort((p, q) => (areaAt(p) || Infinity) - (areaAt(q) || Infinity));
+    const bySize = hits.slice().sort((p, q) => (boxArea(p) || Infinity) - (boxArea(q) || Infinity));
     for (const h of bySize) {
       for (const d of h.querySelectorAll('*')) {
         if (left-- <= 0) break;

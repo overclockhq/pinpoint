@@ -20,6 +20,8 @@ While pick mode is on, a transparent layer covers the page:
 - The element under the mouse gets an outline with its tag and size. Nothing on the page moves.
 - pinpoint outlines the **smallest** element under the mouse, even text inside diagrams and canvases
   that sit under a transparent pan/zoom layer or ignore the mouse.
+- Connector lines and arrows (SVG lines and paths) are picked when the mouse is within 5 px of the
+  line itself; their outline is padded so even a 1 px line shows.
 - Want something bigger, like the whole card around a label? Press **↑** to move the outline to the
   parent element, **↓** to go back.
 - Clicks, presses and taps go to pinpoint, not the page. An open menu or dropdown stays open, so you

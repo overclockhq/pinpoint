@@ -634,13 +634,17 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
       hoverBox.hidden = true;
       return;
     }
-    const r = target.getBoundingClientRect();
+    const b = target.getBoundingClientRect();
+    // Thin things (a straight connector line) get a padded outline so it shows.
+    const padX = b.width < 6 ? (6 - b.width) / 2 : 0;
+    const padY = b.height < 6 ? (6 - b.height) / 2 : 0;
+    const r = { left: b.left - padX, top: b.top - padY, width: b.width + padX * 2, height: b.height + padY * 2 };
     hoverBox.hidden = false;
     hoverBox.style.left = r.left + 'px';
     hoverBox.style.top = r.top + 'px';
     hoverBox.style.width = r.width + 'px';
     hoverBox.style.height = r.height + 'px';
-    hoverTag.textContent = target.tagName.toLowerCase() + '  ' + Math.round(r.width) + '×' + Math.round(r.height);
+    hoverTag.textContent = target.tagName.toLowerCase() + '  ' + Math.round(b.width) + '×' + Math.round(b.height);
   }
 
   function setPicking(on) {

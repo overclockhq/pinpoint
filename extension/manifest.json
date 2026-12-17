@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "pinpoint",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Pin comments to any element on any page. A local agent can read and answer them.",
   "minimum_chrome_version": "116",
   "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
