@@ -53,6 +53,12 @@ pinpoint couldn't find the element. It was removed, renamed beyond recognition, 
 yet. It re-attaches on its own if the element comes back. If it's gone for good, act on the saved text
 in the thread, then set the comment to done or delete it.
 
+## Pick mode outlines a big area instead of the text I want
+
+Move the mouse slightly, or use **↓** to walk back down after **↑**. pinpoint picks the smallest
+element under the cursor, including labels under a diagram's overlay. If a page draws text on a
+`<canvas>`, there is no element for that text; pin the canvas and say which label in the comment.
+
 ## A pin sits on the wrong element
 
 This can happen when the element had no test id, id or aria-label and the page changed a lot. Adding

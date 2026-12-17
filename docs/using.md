@@ -6,6 +6,7 @@
 | --- | --- |
 | Pick mode on / off | **Alt+C** (Option+C on macOS), or the toolbar button |
 | Leave pick mode, close a thread | **Esc** |
+| In pick mode: outline the parent / back to the child | **↑** / **↓** |
 | Save a comment or reply | **⌘+Enter** / **Ctrl+Enter** |
 | Open the side panel | **Alt+Shift+C**, the **All comments** link in any thread, or Chrome's side-panel menu |
 
@@ -17,6 +18,10 @@ is unassigned, except while you are typing in a text field, where Option+C still
 While pick mode is on, a transparent layer covers the page:
 
 - The element under the mouse gets an outline with its tag and size. Nothing on the page moves.
+- pinpoint outlines the **smallest** element under the mouse, even text inside diagrams and canvases
+  that sit under a transparent pan/zoom layer or ignore the mouse.
+- Want something bigger, like the whole card around a label? Press **↑** to move the outline to the
+  parent element, **↓** to go back.
 - Clicks, presses and taps go to pinpoint, not the page. An open menu or dropdown stays open, so you
   can comment on its items.
 - Scrolling still works.
