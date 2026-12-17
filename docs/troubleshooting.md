@@ -18,6 +18,13 @@ separately. To check the running build on a page:
 document.querySelector('pinpoint-root').dataset.pinpointVersion
 ```
 
+## A comment has no screenshot
+
+Chrome only lets pinpoint capture the tab right after you use **its** shortcut (Alt+C as set in
+`chrome://extensions/shortcuts`) or click the toolbar button. If Chrome's shortcut is unassigned and
+pick mode was started by pinpoint's in-page Alt+C fallback, the comment is saved without a screenshot
+and the comment box says so. Assign the shortcut, or start pick mode from the toolbar button.
+
 ## The side panel says "Offline · will sync"
 
 The extension can't reach the server.

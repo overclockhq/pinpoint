@@ -398,7 +398,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     textarea.addEventListener('keypress', (ev) => ev.stopPropagation());
   }
 
-  function openDraft(target) {
+  function openDraft(target, noShot) {
     openId = null;
     const info = Sel.buildSelector(target, document);
     const r = target.getBoundingClientRect();
@@ -432,6 +432,11 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     save.type = 'button';
     const err = el('div', 'err');
     err.hidden = true;
+    // Chrome only allows the capture after its own shortcut or a toolbar
+    // click (activeTab); the in-page Alt+C fallback can't take one.
+    const shotNote = el('div', 'muted small', 'No screenshot: Chrome allows one only via the toolbar button or its Alt+C shortcut.');
+    shotNote.style.marginTop = '6px';
+    shotNote.hidden = !noShot;
     const submit = async () => {
       const text = ta.value.trim();
       if (!text || draft !== d) return;
@@ -456,7 +461,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     save.addEventListener('click', submit);
     submitOnModEnter(ta, submit);
     actions.append(hintText, cancel, save);
-    pop.append(head, ta, err, actions);
+    pop.append(head, ta, shotNote, err, actions);
     pop.hidden = false;
     placePop();
     ta.focus();
@@ -681,8 +686,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
       .then((r) => r.screenshot || '')
       .catch(() => '');
     // The popover is shown only after the capture, so it is not in the crop.
-    await shot;
-    const d = openDraft(target);
+    const shotData = await shot;
+    const d = openDraft(target, !shotData);
     d.shot = shot;
   });
 
