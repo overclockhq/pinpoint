@@ -44,6 +44,47 @@ choose the `extension/` folder. Open any page, press **Alt+C**, and click an ele
 To have an agent answer, tell it to read [docs/agent-api.md](docs/agent-api.md), or set up the
 [Claude Code hook](docs/claude.md#3-a-hook-automatic) so every session sees open comments by itself.
 
+## Using it with Claude
+
+Claude works on your comments in a simple loop: list the open ones, mark one **working**, change the
+code, reply with what changed, and mark it **done**. You watch the reply appear on the pin.
+
+**Claude Code** (in your terminal) talks to the local server:
+
+```sh
+curl -s 'http://127.0.0.1:7341/comments?status=open&lite=1'          # what's open
+curl -s -X PATCH http://127.0.0.1:7341/comments/<id> -H 'Content-Type: application/json' \
+  -d '{"reply": {"text": "Made it the primary button in Hero.tsx", "author": "claude"}, "status": "done"}'
+```
+
+**Claude in Chrome** (driving your browser) reads the comments straight from the page:
+
+```js
+window.__pinpoint.list({ status: 'open' })
+await window.__pinpoint.reply(id, 'Made it the primary button in Hero.tsx', 'claude')
+await window.__pinpoint.setStatus(id, 'done')
+```
+
+Three ways to get Claude to pick comments up:
+
+1. **Ask it.** Paste: *"Read `<path-to-pinpoint>/docs/agent-api.md`, list open pinpoint comments,
+   and for each one: set it to working, make the change, reply with what you changed, set it to done."*
+2. **Add a line to your project's `CLAUDE.md`**: *"Before UI work, check
+   `curl -s 'http://127.0.0.1:7341/comments?status=open&lite=1'` and handle open pinpoint comments."*
+3. **Automatic, with a hook.** `scripts/claude-hook.sh` adds a short list of open comments to every
+   Claude Code session (and stays silent when there are none). Add it to `~/.claude/settings.json`:
+
+   ```json
+   {
+     "hooks": {
+       "SessionStart":     [{ "hooks": [{ "type": "command", "command": "<path-to-pinpoint>/scripts/claude-hook.sh" }] }],
+       "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "<path-to-pinpoint>/scripts/claude-hook.sh" }] }]
+     }
+   }
+   ```
+
+More prompts and tips: [docs/claude.md](docs/claude.md). Every call: [docs/agent-api.md](docs/agent-api.md).
+
 ## Documentation
 
 | Guide | What's in it |
